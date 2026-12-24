@@ -1,0 +1,17 @@
+.env
+.venv/
+data/
+STOP
+__pycache__/
+*.pyc
+.pytest_cache/
+vendor/
+dist/
+build/
+.venv-build/
+.env.*
+!.env.example
+SETUP_REPORT.md
+AI_TRADER_TECHNICAL_REPORT.md
+*.log
+.env.example

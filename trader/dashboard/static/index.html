@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Trader</title>
+<style>
+:root{--bg:#0f1419;--card:#18202a;--line:#263241;--txt:#e6edf3;--mut:#8b98a8;--ok:#2ecc71;--bad:#ef5350;--warn:#f5a623;--acc:#4da3ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}
+header h1{font-size:18px;margin:0;flex:1}
+main{max-width:1180px;margin:0 auto;padding:16px 20px 40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.grid .card{margin-bottom:0}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 10px}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;background:#2a3544;color:var(--mut)}
+.pill.ok{background:#16382a;color:var(--ok)}.pill.bad{background:#3d1f1f;color:var(--bad)}.pill.warn{background:#3b2e14;color:var(--warn)}
+.big{font-size:20px;font-weight:700}.mut{color:var(--mut)}.pos{color:var(--ok)}.neg{color:var(--bad)}
+.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{background:#25303d;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 14px;font:inherit;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--acc)}button:disabled{opacity:.4;cursor:default}
+button.go{background:#16382a;border-color:#245b40}button.stop{background:#3b2e14;border-color:#6b5320}button.danger{background:#3d1f1f;border-color:#6b2c2c}
+#banner>div{padding:10px 14px;border-radius:8px;margin-bottom:12px;border:1px solid}
+.b-bad{background:#3d1f1f;border-color:#6b2c2c}.b-warn{background:#3b2e14;border-color:#6b5320}.b-ok{background:#16382a;border-color:#245b40}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button.on{border-color:var(--acc);color:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:12px}
+.stats div{background:#121922;border-radius:8px;padding:8px 10px}.stats small{color:var(--mut);display:block}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:500;font-size:12px}.scroll{overflow-x:auto}
+input{background:#121922;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;width:100%}
+label{display:block;margin:10px 0 4px;color:var(--mut)}
+pre{background:#0b1015;padding:10px;border-radius:8px;overflow:auto;max-height:260px;font-size:12px}
+svg text{fill:var(--mut);font-size:10px}
+</style>
+</head>
+<body>
+<header><h1>AI Trader</h1><span id="mode" class="pill">...</span><span id="clock" class="mut"></span></header>
+<main>
+<div id="banner"></div>
+<div class="grid">
+  <section class="card"><h2>MetaTrader 5</h2><div id="mt5"></div>
+    <div class="btns"><button id="b-refresh">Qayta tekshirish</button></div></section>
+  <section class="card"><h2>Bot</h2><div id="bot"></div>
+    <div class="btns">
+      <button id="b-start" class="go">Start</button>
+      <button id="b-stop" class="stop">Stop</button>
+      <button id="b-resume">Resume</button>
+      <button id="b-kill" class="danger">Jarayonni o'chirish</button>
+    </div><div id="msg" class="mut" style="margin-top:10px"></div></section>
+  <section class="card"><h2>Keyingi tekshiruv</h2><div id="next"></div></section>
+  <section class="card"><h2>Bugungi holat va limitlar</h2><div id="limits"></div></section>
+</div>
+
+<section class="card"><h2>Statistika</h2>
+  <div class="tabs" id="ptabs"></div><div class="stats" id="pstats"></div>
+  <div class="tabs" id="utabs"></div><div id="chart"></div></section>
+
+<section class="card"><h2>Ochiq bitimlar</h2><div class="scroll" id="open"></div></section>
+<section class="card"><h2>Yopilgan bitimlar (oxirgi 50)</h2><div class="scroll" id="recent"></div></section>
+<div class="grid">
+  <section class="card"><h2>Strategiya bo'yicha</h2><div class="scroll" id="bystrat"></div></section>
+  <section class="card"><h2>Instrument bo'yicha</h2><div class="scroll" id="bysym"></div></section>
+</div>
+
+<section class="card"><h2>Sozlamalar</h2>
+  <p class="mut">Kalitlar shu kompyuterdagi <code>.env</code> faylga yoziladi va qayta ko'rsatilmaydi. Faqat o'rnatilgan yoki o'rnatilmaganligi ko'rinadi.</p>
+  <label>ANTHROPIC_API_KEY <span id="k1" class="pill"></span></label>
+  <input id="i1" type="password" autocomplete="off" placeholder="sk-ant-...">
+  <label>TELEGRAM_BOT_TOKEN <span id="k2" class="pill"></span></label>
+  <input id="i2" type="password" autocomplete="off" placeholder="123456789:AA...">
+  <label>TELEGRAM_CHAT_ID <span id="k3" class="pill"></span></label>
+  <input id="i3" type="text" autocomplete="off" placeholder="123456789 yoki -100...">
+  <div class="btns"><button id="b-save" class="go">Saqlash</button>
+    <button id="b-clear1">API kalitni o'chirish</button><button id="b-clear2">Telegram'ni o'chirish</button></div>
+  <div id="kmsg" class="mut" style="margin-top:10px"></div>
+</section>
+
+<details class="card" id="logbox"><summary>Bot jurnali</summary><pre id="log"></pre></details>
+</main>
+<script>
+const TOKEN = "__TOKEN__";
+const $ = s => document.querySelector(s);
+const h = (tag, attrs, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) k === "class" ? e.className = v : e.setAttribute(k, v);
+  for (const k of kids.flat()) e.append(k instanceof Node ? k : String(k ?? ""));
+  return e;
+};
+const put = (sel, ...kids) => { const e = $(sel); e.replaceChildren(...kids.flat()); };
+async function api(path, body) {
+  const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
+    headers: {"X-Token": TOKEN, "Content-Type": "application/json"}, body: body === undefined ? undefined : JSON.stringify(body)});
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok && !j.error) j.error = "Xato " + r.status;
+  return j;
+}
+const num = (v, d = 2) => v == null ? "—" : Number(v).toFixed(d);
+const sgn = v => v == null ? "" : v > 0 ? "pos" : v < 0 ? "neg" : "";
+const money = v => v == null ? "—" : (v > 0 ? "+" : "") + Number(v).toFixed(2);
+const when = s => s ? new Date(s).toLocaleString([], {month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"}) : "—";
+const row = (k, v, cls) => h("div", {class: "row"}, h("span", {class: "mut"}, k), h("span", {class: cls || ""}, v));
+const pill = (t, c) => h("span", {class: "pill " + (c || "")}, t);
+let S = null, ST = null, period = "today", unit = "day", nextAt = null, restartNeeded = false;
+
+function renderState(s) {
+  S = s; const m = s.mt5, b = s.bot, c = s.config;
+  put("#mode", pill(c.error ? "SOZLAMA XATO" : c.mode === "live" ? "REAL REJIM" : "DEMO REJIM", c.error ? "bad" : c.mode === "live" ? "bad" : "ok"));
+  const bn = [];
+  if (c.error) bn.push(h("div", {class: "b-bad"}, "config.yaml xato: " + c.error));
+  if (c.mode === "live") bn.push(h("div", {class: "b-bad"}, "REAL rejim yoqilgan: bot haqiqiy pul bilan savdo qiladi."));
+  if (m.state === "ok" && m.demo === false && c.mode === "demo") bn.push(h("div", {class: "b-bad"}, "MT5 REAL hisobda, config esa demo: bot ishga tushmaydi."));
+  if (restartNeeded && b.running) bn.push(h("div", {class: "b-warn"}, "Kalitlar o'zgardi: ular kuchga kirishi uchun botni to'xtatib qayta ishga tushiring."));
+  if (b.halted) bn.push(h("div", {class: "b-bad"}, "Limit urilgan: " + b.halted + ". Bot yangi bitim ochmaydi."));
+  put("#banner", bn);
+
+  const ms = {ok: ["Ulangan", "ok"], not_ready: ["Ulangan, savdoga tayyor emas", "warn"], terminal_closed: ["MT5 ochilmagan", "bad"],
+              error: ["Ulanmagan", "bad"], bridge_down: ["Ko'prik ishlamayapti", "bad"], unknown: ["Tekshirilmoqda...", ""]}[m.state] || ["?", ""];
+  put("#mt5", h("div", {class: "big"}, pill(ms[0], ms[1]), " ", m.demo === true ? pill("DEMO", "ok") : m.demo === false ? pill("REAL", "bad") : ""),
+      m.message ? h("div", {class: "mut", style: "margin:6px 0"}, m.message) : "",
+      m.login ? row("Hisob", m.login + " | " + m.server) : "", m.equity != null ? row("Equity", num(m.equity) + " " + m.currency) : "",
+      row("Backend", c.backend || "—"));
+
+  let st = ["To'xtagan", ""];
+  if (b.running) st = b.stop_file ? ["Ishlayapti, yangi bitim yo'q (STOP)", "warn"] : b.halted ? ["Ishlayapti, limit urilgan", "bad"] : ["Ishlayapti", "ok"];
+  put("#bot", h("div", {class: "big"}, pill(st[0], st[1])), row("Oxirgi tekshiruv", b.last_slot || "—"),
+      row("Bugungi bitimlar", (b.trades_today ?? 0) + (c.risk ? " / " + c.risk.max_trades_per_day : "")),
+      row("Claude chaqiruvlari", b.calls_today ?? 0), row("STOP fayli", b.stop_file ? "bor" : "yo'q"));
+  $("#b-start").disabled = b.running; $("#b-stop").disabled = b.stop_file;
+  $("#b-resume").disabled = !(b.stop_file || b.halted); $("#b-kill").disabled = !b.running;
+
+  nextAt = s.next_check ? new Date(s.next_check) : null; tickNext();
+  const eq = m.equity, d0 = b.day_start, pk = b.peak;
+  const pnl = eq != null && d0 ? eq - d0 : null, dd = eq != null && pk ? 100 * (pk - eq) / pk : null;
+  put("#limits", row("Kun boshidagi equity", num(d0)), row("Bugungi natija", pnl == null ? "—" : money(pnl) + " (" + num(100 * pnl / d0) + "%)", sgn(pnl)),
+      row("Kunlik limit", c.risk ? "-" + c.risk.daily_loss_pct + "%" : "—"), row("Cho'qqidan tushish", dd == null ? "—" : num(dd) + "%"),
+      row("Maks. tushish limiti", c.risk ? c.risk.max_drawdown_pct + "%" : "—"));
+  for (const [i, k] of [[1, "ANTHROPIC_API_KEY"], [2, "TELEGRAM_BOT_TOKEN"], [3, "TELEGRAM_CHAT_ID"]]) {
+    put("#k" + i, s.keys[k] ? pill("o'rnatilgan", "ok") : pill("yo'q", "warn"));
+  }
+}
+function tickNext() {
+  $("#clock").textContent = new Date().toLocaleString() + " (UTC" + (-new Date().getTimezoneOffset() / 60 >= 0 ? "+" : "") + (-new Date().getTimezoneOffset() / 60) + ")";
+  if (!nextAt) return put("#next", h("div", {class: "mut"}, "—"));
+  const sec = Math.max(0, Math.round((nextAt - new Date()) / 1000)), p = n => String(n).padStart(2, "0");
+  put("#next", h("div", {class: "big"}, nextAt.toLocaleString([], {month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"})),
+      h("div", {class: "mut"}, "Qolgan vaqt: " + p(Math.floor(sec / 3600)) + ":" + p(Math.floor(sec % 3600 / 60)) + ":" + p(sec % 60)),
+      row("UTC", nextAt.toISOString().slice(11, 16)), row("Jadval", (S && S.config.schedule ? S.config.schedule.length : "—") + " ta/kun"));
+}
+
+function table(cols, rows, empty) {
+  if (!rows.length) return h("div", {class: "mut"}, empty);
+  return h("table", {}, h("thead", {}, h("tr", {}, cols.map(c => h("th", {}, c[0])))),
+    h("tbody", {}, rows.map(r => h("tr", {}, cols.map(c => { const v = c[1](r); return h("td", {class: c[2] ? c[2](r) : ""}, v); })))));
+}
+function renderStats(st) {
+  ST = st; drawPeriods(); drawChart();
+  put("#open", table([["Vaqt", r => when(r.opened)], ["Instrument", r => r.symbol], ["Yo'nalish", r => r.side], ["Strategiya", r => r.strategy],
+    ["Hajm", r => r.volume], ["Kirish", r => r.entry], ["Stop", r => r.sl], ["Maqsad", r => r.tp], ["Xavf", r => num(r.risk)], ["Rejim", r => r.mode]], st.open, "Ochiq bitim yo'q."));
+  put("#recent", table([["Yopilgan", r => when(r.closed)], ["Instrument", r => r.symbol], ["Yo'nalish", r => r.side], ["Strategiya", r => r.strategy],
+    ["Foyda", r => money(r.profit), r => sgn(r.profit)], ["R", r => r.risk ? num(r.profit / r.risk, 2) : "—", r => sgn(r.profit)]], st.recent, "Yopilgan bitim yo'q."));
+  const bd = [["Nomi", r => r.name], ["Bitim", r => r.n], ["Yutuq %", r => num(r.win_rate, 0)], ["Foyda", r => money(r.net), r => sgn(r.net)], ["PF", r => num(r.profit_factor)]];
+  put("#bystrat", table(bd, st.by_strategy, "Ma'lumot yo'q.")); put("#bysym", table(bd, st.by_symbol, "Ma'lumot yo'q."));
+}
+function drawPeriods() {
+  const names = {today: "Bugun", week: "Hafta (7 kun)", month: "Oy (30 kun)", all: "Hammasi"};
+  put("#ptabs", Object.entries(names).map(([k, v]) => { const b = h("button", {class: k === period ? "on" : ""}, v); b.onclick = () => { period = k; drawPeriods(); }; return b; }));
+  const p = ST.periods[period];
+  put("#pstats", [["Bitimlar", p.n], ["Yutuq %", p.win_rate == null ? "—" : p.win_rate + "%"], ["Sof foyda", money(p.net), sgn(p.net)],
+    ["Profit factor", p.profit_factor == null ? "—" : p.profit_factor], ["O'rtacha R", p.avg_r == null ? "—" : p.avg_r], ["Eng yaxshi", money(p.best), sgn(p.best)],
+    ["Eng yomon", money(p.worst), sgn(p.worst)]].map(([k, v, c]) => h("div", {}, h("small", {}, k), h("span", {class: "big " + (c || "")}, v))));
+}
+function drawChart() {
+  const names = {day: "Kunlik", week: "Haftalik", month: "Oylik"};
+  put("#utabs", Object.entries(names).map(([k, v]) => { const b = h("button", {class: k === unit ? "on" : ""}, v); b.onclick = () => { unit = k; drawChart(); }; return b; }));
+  const d = ST.buckets[unit];
+  if (!d.length) return put("#chart", h("div", {class: "mut"}, "Yopilgan bitim yo'q."));
+  const W = 1000, H = 220, pad = 24, mx = Math.max(...d.map(x => Math.abs(x.profit)), 1), bw = (W - 2 * pad) / d.length, y0 = H / 2;
+  const ns = "http://www.w3.org/2000/svg", mk = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const svg = mk("svg", {viewBox: `0 0 ${W} ${H}`, width: "100%", height: 220});
+  svg.append(mk("line", {x1: pad, x2: W - pad, y1: y0, y2: y0, stroke: "#263241"}));
+  d.forEach((x, i) => {
+    const hh = Math.abs(x.profit) / mx * (H / 2 - 20), r = mk("rect", {x: pad + i * bw + 2, width: Math.max(bw - 4, 1), y: x.profit >= 0 ? y0 - hh : y0, height: Math.max(hh, 1), fill: x.profit >= 0 ? "#2ecc71" : "#ef5350"});
+    const t = mk("title", {}); t.textContent = x.label + ": " + money(x.profit) + " (" + x.n + " bitim)"; r.append(t); svg.append(r);
+  });
+  [0, d.length - 1].forEach(i => { const t = mk("text", {x: pad + i * bw, y: H - 4}); t.textContent = d[i].label; svg.append(t); });
+  put("#chart", svg);
+}
+
+async function act(path, ask) {
+  if (ask && !confirm(ask)) return;
+  put("#msg", "..."); const r = await api(path, {});
+  put("#msg", h("span", {class: r.ok ? "pos" : "neg"}, r.ok ? r.message : r.error)); refresh(true);
+}
+$("#b-start").onclick = () => act("/api/bot/start");
+$("#b-stop").onclick = () => act("/api/bot/stop");
+$("#b-resume").onclick = () => act("/api/bot/resume", S && S.bot.halted === "drawdown" ? "Maksimal tushish limiti urilgan. Davom ettirish cho'qqini hozirgi balansdan qayta hisoblaydi. Davom etilsinmi?" : null);
+$("#b-kill").onclick = () => act("/api/bot/kill", "Bot jarayoni o'chadi: kunlik limit nazorati to'xtaydi. Ochiq pozitsiyalarning stop va maqsadlari brokerda qoladi. Davom etilsinmi?");
+$("#b-refresh").onclick = async () => { await api("/api/mt5/refresh", {}); setTimeout(() => refresh(), 1500); };
+async function saveKeys(body) {
+  const r = await api("/api/keys", body);
+  put("#kmsg", h("span", {class: r.ok ? "pos" : "neg"}, r.ok ? (r.changed.length ? "Saqlandi." : "O'zgarish yo'q.") : r.error));
+  if (r.ok && r.changed.length) restartNeeded = true;
+  for (const i of ["#i1", "#i2", "#i3"]) $(i).value = "";
+  refresh();
+}
+$("#b-save").onclick = () => saveKeys({ANTHROPIC_API_KEY: $("#i1").value, TELEGRAM_BOT_TOKEN: $("#i2").value, TELEGRAM_CHAT_ID: $("#i3").value});
+$("#b-clear1").onclick = () => confirm("API kalit o'chirilsinmi?") && saveKeys({clear: ["ANTHROPIC_API_KEY"]});
+$("#b-clear2").onclick = () => confirm("Telegram sozlamalari o'chirilsinmi?") && saveKeys({clear: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]});
+
+async function refresh(withStats) {
+  try { renderState(await api("/api/state")); if (withStats) renderStats(await api("/api/stats")); } catch (e) { put("#banner", h("div", {class: "b-bad"}, "Dashboard serveri bilan aloqa yo'q.")); }
+}
+async function refreshLog() { if ($("#logbox").open) put("#log", (await api("/api/log")).lines.join("\n")); }
+refresh(true); setInterval(refresh, 4000); setInterval(async () => renderStats(await api("/api/stats")), 20000);
+setInterval(tickNext, 1000); setInterval(refreshLog, 5000); $("#logbox").addEventListener("toggle", refreshLog);
+</script>
+</body>
+</html>

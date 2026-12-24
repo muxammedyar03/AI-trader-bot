@@ -1,0 +1,80 @@
+name: Release
+
+# v1.0.0 kabi tag qo'yilganda Windows o'rnatuvchisi va Linux arxivi yig'iladi va GitHub Releases ga yuklanadi.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  build-windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt -r requirements-build.txt
+      - run: pyinstaller packaging/aitrader.spec --noconfirm --distpath dist --workpath build
+      - name: Smoke test (bot va resurslar)
+        shell: bash
+        run: |
+          export TRADER_HOME="$RUNNER_TEMP/smoke"
+          ./dist/AITrader/AITrader.exe --bot status
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $ver = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0-dev" }
+          & $iscc "/DMyAppVersion=$ver" packaging\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/AITrader-Setup-*.exe
+
+  build-linux:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt -r requirements-build.txt
+      - run: pyinstaller packaging/aitrader.spec --noconfirm --distpath dist --workpath build
+      - name: Smoke test (bot va resurslar)
+        run: TRADER_HOME="$RUNNER_TEMP/smoke" ./dist/AITrader/AITrader --bot status
+      - run: tar -czf ai-trader-linux-x86_64.tar.gz -C dist AITrader
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundle
+          path: ai-trader-linux-x86_64.tar.gz
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+            --generate-notes --notes "Faqat DEMO hisob uchun. Strategiyalar real narxlarda isbotlanmagan. Foyda kafolatlanmaydi."

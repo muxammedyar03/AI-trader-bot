@@ -1,0 +1,1 @@
+Manba: https://github.com/marian2js/trading-skills  commit f1ae7d4 (MIT)
