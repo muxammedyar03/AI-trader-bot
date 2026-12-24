@@ -14,4 +14,3 @@ build/
 SETUP_REPORT.md
 AI_TRADER_TECHNICAL_REPORT.md
 *.log
-.env.example
