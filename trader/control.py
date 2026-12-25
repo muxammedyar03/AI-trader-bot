@@ -12,7 +12,7 @@ def resume(store) -> str:
     """STOP va to'xtash holatini olib tashlaydi. Kunlik limit urilgan bo'lsa, xabar qaytaradi."""
     msg = ""
     if store.get("halted") == "daily":
-        msg = "Bugungi kunlik limit urilgan: savdo ertaga (UTC) o'zi ochiladi."
+        msg = "Сегодня достигнут дневной лимит убытка: торговля сама возобновится завтра (в 00:00 UTC)."
     else:
         store.set("halted", "")
         store.set("peak", 0)  # cho'qqi hozirgi balansdan qayta olinadi; kunlik limit saqlanadi

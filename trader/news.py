@@ -34,10 +34,10 @@ class News:
             # Eski hafta fayli "yangilik yo'q" degani emas
             newest = max(datetime.fromisoformat(e["date"]) for e in raw)
             if newest < datetime.now(timezone.utc) - timedelta(days=3):
-                raise ValueError("taqvim eskirgan")
+                raise ValueError("календарь устарел")
             self._events, self._at = ev, time.time()
         except Exception as e:  # noqa: BLE001
-            log.warning("yangiliklar taqvimi olinmadi: %s", e)
+            log.warning("не удалось получить календарь новостей: %s", e)
             self._events = None
         return self._events
 
@@ -55,8 +55,8 @@ class News:
         now = now or datetime.now(timezone.utc)
         up = self.upcoming(currencies, now)
         if up is None:
-            return "yangiliklar taqvimi yo'q"
+            return "нет календаря новостей"
         for e in up:
             if abs((e["time"] - now).total_seconds()) <= self.cfg.block_minutes * 60:
-                return f"yangilik yaqin: {e['currency']} {e['title']}"
+                return f"скоро новость: {e['currency']} {e['title']}"
         return ""

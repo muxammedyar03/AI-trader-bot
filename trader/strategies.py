@@ -10,6 +10,10 @@ from dataclasses import asdict, dataclass
 import numpy as np
 import pandas as pd
 
+from .config import StrategyParams
+
+DEFAULTS = StrategyParams()
+NAMES = ("trend_pullback", "range_reversal", "breakout")
 MIN_BARS = 900
 
 
@@ -39,7 +43,7 @@ def _wilder(s: pd.Series, n: int) -> pd.Series:
     return s.ewm(alpha=1 / n, adjust=False, min_periods=n).mean()
 
 
-def features(df: pd.DataFrame) -> pd.DataFrame:
+def features(df: pd.DataFrame, p: StrategyParams = DEFAULTS) -> pd.DataFrame:
     """df: time (datetime64), open, high, low, close. Faqat yopilgan shamlar."""
     f = df[["time", "open", "high", "low", "close"]].reset_index(drop=True).copy()
     pc = f.close.shift()
@@ -58,8 +62,8 @@ def features(df: pd.DataFrame) -> pd.DataFrame:
     pdi, ndi = _wilder(pdm, 14) / f.atr, _wilder(ndm, 14) / f.atr
     f["adx"] = _wilder(100 * (pdi - ndi).abs() / (pdi + ndi).replace(0, np.nan), 14)
 
-    f["hi24"], f["lo24"] = f.high.shift().rolling(24).max(), f.low.shift().rolling(24).min()
-    f["hi48"], f["lo48"] = f.high.shift().rolling(48).max(), f.low.shift().rolling(48).min()
+    for k, n in (("brk", p.breakout.bars), ("rng", p.range_reversal.bars)):
+        f[f"{k}_hi"], f[f"{k}_lo"] = f.high.shift().rolling(n).max(), f.low.shift().rolling(n).min()
     f["hi5"], f["lo5"] = f.high.rolling(5).max(), f.low.rolling(5).min()
 
     h4 = f.set_index("time").close.resample("4h").last().dropna().to_frame("c4")
@@ -74,42 +78,49 @@ def features(df: pd.DataFrame) -> pd.DataFrame:
     return f
 
 
-def signals(f: pd.DataFrame, i: int, symbol: str, enabled: dict[str, bool]) -> list[Candidate]:
-    if i < 3:
-        return []
-    r, a = f.iloc[i], f.iloc[i].atr
-    if not np.isfinite([a, r.atr_slow, r.adx, r.rsi, r.hi48, r.e200]).all() or a <= 0:
-        return []
-    out: list[Candidate] = []
+def setups(f: pd.DataFrame, p: StrategyParams = DEFAULTS) -> pd.DataFrame:
+    """Har sham uchun qaysi signal bor (6 ta ustun: strategiya:tomon). Qoidalar FAQAT shu yerda."""
+    a, up, dn = f.atr, f.close > f.open, f.close < f.open
+    valid = (np.isfinite(f[["atr", "atr_slow", "adx", "rsi", "rng_hi", "brk_hi", "e200"]]).all(axis=1)
+             & (a > 0) & (f.index >= 3))
+    t, r, b = p.trend_pullback, p.range_reversal, p.breakout
 
-    def add(name: str, side: str, stop: float, target: float | None = None) -> None:
-        # Stop 1..2.5 ATR oralig'ida: juda yaqin stop shovqinga ilinadi
-        s = 1 if side == "buy" else -1
-        dist = float(np.clip((r.close - stop) * s, a, 2.5 * a))
-        out.append(Candidate(symbol, name, side, float(r.close), float(r.close - s * dist),
-                             None if target is None else float(target), float(a)))
+    def touched(s: pd.Series) -> pd.Series:
+        return s.rolling(t.touch_bars, min_periods=1).max() > 0
 
-    recent = f.iloc[i - 2 : i + 1]
-    if enabled.get("trend_pullback") and r.adx > 18:
-        if r.trend == 1 and (recent.low <= recent.ema20).any() and r.close > r.ema20 and r.close > r.open:
-            add("trend_pullback", "buy", r.lo5 - 0.2 * a)
-        if r.trend == -1 and (recent.high >= recent.ema20).any() and r.close < r.ema20 and r.close < r.open:
-            add("trend_pullback", "sell", r.hi5 + 0.2 * a)
+    w, big = f.rng_hi - f.rng_lo, ((f.high - f.low) > b.bar_atr * a) & (a > f.atr_slow)
+    edge, flat = r.edge_pct / 100 * w, (f.adx < r.adx_max) & (w > r.width_atr * a)
+    return pd.DataFrame({
+        "trend_pullback:buy": (f.adx > t.adx_min) & (f.trend == 1) & touched(f.low <= f.ema20) & (f.close > f.ema20) & up,
+        "trend_pullback:sell": (f.adx > t.adx_min) & (f.trend == -1) & touched(f.high >= f.ema20) & (f.close < f.ema20) & dn,
+        "range_reversal:buy": flat & (f.low <= f.rng_lo + edge) & (f.close > f.rng_lo) & up & (f.rsi < r.rsi),
+        "range_reversal:sell": flat & (f.high >= f.rng_hi - edge) & (f.close < f.rng_hi) & dn & (f.rsi > 100 - r.rsi),
+        "breakout:buy": big & (f.close > f.brk_hi) & (f.trend >= 0),
+        "breakout:sell": big & (f.close < f.brk_lo) & (f.trend <= 0),
+    }).astype(bool).mul(valid, axis=0)
 
-    if enabled.get("range_reversal") and r.adx < 20:
-        w = r.hi48 - r.lo48
-        if w > 4 * a:
-            if r.low <= r.lo48 + 0.15 * w and r.close > r.lo48 and r.close > r.open and r.rsi < 45:
-                add("range_reversal", "buy", min(r.lo48, r.low) - 0.3 * a, r.hi48 - 0.1 * w)
-            if r.high >= r.hi48 - 0.15 * w and r.close < r.hi48 and r.close < r.open and r.rsi > 55:
-                add("range_reversal", "sell", max(r.hi48, r.high) + 0.3 * a, r.lo48 + 0.1 * w)
 
-    if enabled.get("breakout") and (r.high - r.low) > 1.2 * a and a > r.atr_slow:
-        if r.close > r.hi24 and r.trend >= 0:
-            add("breakout", "buy", r.close - 1.5 * a)
-        if r.close < r.lo24 and r.trend <= 0:
-            add("breakout", "sell", r.close + 1.5 * a)
-    return out
+def build(row, symbol: str, key: str, p: StrategyParams = DEFAULTS) -> Candidate:
+    """Signal shamidan stop va maqsad. Stop 1..2.5 ATR oralig'ida: juda yaqin stop shovqinga ilinadi."""
+    name, side = key.split(":")
+    s, a, target = (1 if side == "buy" else -1), row.atr, None
+    if name == "trend_pullback":
+        stop = (row.lo5 if s > 0 else row.hi5) - s * p.trend_pullback.stop_buffer_atr * a
+    elif name == "range_reversal":
+        w = row.rng_hi - row.rng_lo
+        far = min(row.rng_lo, row.low) if s > 0 else max(row.rng_hi, row.high)
+        stop = far - s * p.range_reversal.stop_buffer_atr * a
+        target = float(row.rng_hi - 0.1 * w if s > 0 else row.rng_lo + 0.1 * w)
+    else:
+        stop = row.close - s * p.breakout.stop_atr * a
+    dist = float(np.clip((row.close - stop) * s, a, 2.5 * a))
+    return Candidate(symbol, name, side, float(row.close), float(row.close - s * dist), target, float(a))
+
+
+def signals(f: pd.DataFrame, i: int, symbol: str, enabled: dict[str, bool],
+            p: StrategyParams = DEFAULTS) -> list[Candidate]:
+    m = setups(f.iloc[max(0, i - p.trend_pullback.touch_bars): i + 1], p).iloc[-1]
+    return [build(f.iloc[i], symbol, k, p) for k in m.index if m[k] and enabled.get(k.split(":")[0])]
 
 
 def resolve(c: Candidate, entry: float, rr: float) -> tuple[float, float, float]:

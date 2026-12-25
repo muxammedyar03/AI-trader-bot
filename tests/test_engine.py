@@ -76,7 +76,7 @@ def test_small_capital_never_reaches_claude(cfg, store):
     e, mt, c, _ = build(cfg, store, equity=60.0)
     e.cycle()
     assert not mt.sent and c.calls == 0
-    assert "minimal lot" in store.rows("SELECT data FROM log WHERE kind='candidate'")[0]["data"]
+    assert "минимального лота" in store.rows("SELECT data FROM log WHERE kind='candidate'")[0]["data"]
 
 
 def test_demo_config_refuses_real_account(cfg, store):
@@ -131,7 +131,7 @@ def test_missing_stop_closes_position(cfg, store):
     e, mt, _, msgs = build(cfg, store)
     mt.drop_sl = True
     e.cycle()
-    assert not mt.pos and any("stop o'rnatilmadi" in m for m in msgs)
+    assert not mt.pos and any("стоп не установлен" in m for m in msgs)
 
 
 def test_lost_reply_not_resent(cfg, store):
@@ -141,7 +141,7 @@ def test_lost_reply_not_resent(cfg, store):
     assert len(mt.sent) == 1 and store.get("trades_today") == 1
     e.cycle()
     assert len(mt.sent) == 1
-    assert store.rows("SELECT strategy FROM trades")[0]["strategy"] == "tiklangan"
+    assert store.rows("SELECT strategy FROM trades")[0]["strategy"] == "восстановлена"
 
 
 def test_breakeven_only_after_1r_and_never_widens(cfg, store):

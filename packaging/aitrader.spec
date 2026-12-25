@@ -20,5 +20,6 @@ if sys.platform == "win32":
 a = Analysis([os.path.join(ROOT, "packaging", "entry.py")], pathex=[ROOT], datas=datas, hiddenimports=hidden,
              excludes=["tkinter", "pytest"])
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="AITrader", console=(sys.platform != "win32"))
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="AITrader", console=(sys.platform != "win32"),
+          icon=os.path.join(ROOT, "packaging", "icon.ico") if sys.platform == "win32" else None)
 coll = COLLECT(exe, a.binaries, a.datas, name="AITrader")

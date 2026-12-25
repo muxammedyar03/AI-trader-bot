@@ -89,7 +89,7 @@ def test_probe_mt5_ok_and_not_ready(cfg):
 
     m.terminal_info = lambda: type("T", (), {"connected": True, "trade_allowed": False})()
     bad = data.probe_mt5(cfg, connect_fn=lambda c: m, reach_fn=lambda c: True)
-    assert bad["state"] == "not_ready" and "Algo Trading" in bad["message"]
+    assert bad["state"] == "not_ready" and "Алготрейдинг" in bad["message"]
 
 
 def test_probe_mt5_errors(cfg):
@@ -141,7 +141,7 @@ def test_control_stop_resume(store):
 
 def test_resume_keeps_daily_halt(store):
     store.set("halted", "daily")
-    assert "ertaga" in control.resume(store) and store.get("halted") == "daily"
+    assert "завтра" in control.resume(store) and store.get("halted") == "daily"
 
 
 def test_bootstrap_creates_user_files(tmp_path):
@@ -215,6 +215,7 @@ def web(tmp_path, monkeypatch):
     (home / ".env").write_text("ANTHROPIC_API_KEY=\n")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     srv = server.make_server(home, probe=data.Mt5Probe(probe=lambda c: {"state": "ok", "demo": True}))
+    srv.ctx.check_key = lambda key, model: ""  # testda Claude'ga chiqilmaydi
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     port = srv.server_address[1]

@@ -3,7 +3,8 @@ import pandas as pd
 from conftest import make_bars
 
 from trader import backtest
-from trader.strategies import features, resolve, signals
+from trader.config import StrategyParams
+from trader.strategies import build, features, resolve, setups, signals
 
 ALL = {"trend_pullback": True, "range_reversal": True, "breakout": True}
 
@@ -23,14 +24,25 @@ def test_every_strategy_fires_with_valid_stop():
     seen = set()
     for seed in range(6):
         f = features(make_bars(3000, seed=seed))
-        for i in range(1000, 3000):
-            for c in signals(f, i, "X", ALL):
+        m = setups(f)
+        for n, i in enumerate(np.flatnonzero(m.any(axis=1))):
+            row = [build(f.iloc[i], "X", k) for k in m.columns if m.iloc[i][k]]
+            if n % 10 == 0:
+                assert row == signals(f, i, "X", ALL)  # live va backtest bir xil signal ko'radi
+            for c in row:
                 s = 1 if c.side == "buy" else -1
                 assert c.atr * .999 <= (c.close - c.stop) * s <= 2.5 * c.atr * 1.001
                 risk, tp, rr = resolve(c, c.close, 2)
                 assert risk > 0 and (c.target is not None or abs(rr - 2) < 1e-9)
                 seen.add((c.strategy, c.side))
     assert len(seen) == 6
+
+
+def test_params_change_signals():
+    f = features(make_bars(3000, seed=1))
+    strict = StrategyParams.model_validate({"trend_pullback": {"adx_min": 40}})
+    k = "trend_pullback:buy"
+    assert setups(f, strict)[k].sum() < setups(f)[k].sum()
 
 
 def test_backtest_random_walk_has_no_edge(cfg):
@@ -41,4 +53,4 @@ def test_backtest_random_walk_has_no_edge(cfg):
     assert len(t) > 500 and abs(t.r.mean()) < 3 * se
     cost = pd.concat(backtest.run(make_bars(12000, seed=s), "X", cfg, 0.00012) for s in range(6))
     assert cost.r.mean() < t.r.mean()
-    assert "ISBOTLANMAGAN" in backtest.report(cost)
+    assert backtest.analyze(cost)["verdict"] != "positive"

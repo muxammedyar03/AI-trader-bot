@@ -26,17 +26,26 @@ def bridge_reachable(cfg: Config) -> bool:
         return False
 
 
+def terminal_arg(cfg: Config) -> str:
+    """MT5 yo'li. Wine'da Linux yo'li Windows ko'rinishiga o'tkaziladi."""
+    p = cfg.broker.terminal
+    if cfg.broker.backend == "mt5linux" and "/drive_c/" in p:
+        return "C:\\" + p.split("/drive_c/", 1)[1].replace("/", "\\")
+    return p
+
+
 def connect(cfg: Config):
     if cfg.broker.backend == "native":
         import MetaTrader5 as mt5  # type: ignore
     else:
         if not bridge_reachable(cfg):  # mt5linux o'zi 60 soniya urinib ko'radi
-            raise BrokerError(f"MT5 ko'prigi ({cfg.broker.host}:{cfg.broker.port}) ishlamayapti")
+            raise BrokerError(f"Мост MT5 ({cfg.broker.host}:{cfg.broker.port}) не запущен")
         from mt5linux import MetaTrader5
         mt5 = MetaTrader5(host=cfg.broker.host, port=cfg.broker.port, timeout=60,
                           autostart=False, search_on_init=False)
-    if not mt5.initialize():
-        raise BrokerError(f"MT5 ishga tushmadi: {mt5.last_error()}")
+    path = terminal_arg(cfg)
+    if not (mt5.initialize(path) if path else mt5.initialize()):
+        raise BrokerError(f"MT5 не отвечает: {mt5.last_error()}")
     return mt5
 
 
@@ -63,11 +72,11 @@ class Broker:
         t = self._need(self.mt5.terminal_info(), "terminal_info")
         a = self.account()
         if not t.connected:
-            return "terminal broker serveriga ulanmagan"
+            return "терминал не подключён к серверу брокера"
         if not t.trade_allowed:
-            return "terminalda Algo Trading o'chiq"
+            return "в терминале выключена кнопка «Алготрейдинг» (Algo Trading)"
         if not (a.trade_allowed and a.trade_expert):
-            return "hisobda avtomatik savdo taqiqlangan"
+            return "на этом счёте запрещена автоматическая торговля"
         return ""
 
     # --- bozor ---
@@ -81,7 +90,7 @@ class Broker:
     def tick(self, symbol: str):
         t = self._need(self.mt5.symbol_info_tick(symbol), f"tick({symbol})")
         if t.bid <= 0 or t.ask < t.bid:
-            raise BrokerError(f"{symbol}: narx yaroqsiz")
+            raise BrokerError(f"{symbol}: нет корректной цены")
         return t
 
     def bars(self, symbol: str, count: int = 2000) -> pd.DataFrame:
@@ -90,7 +99,7 @@ class Broker:
                        f"bars({symbol})")
         df = pd.DataFrame(r)
         if df.empty:
-            raise BrokerError(f"{symbol}: tarix yo'q")
+            raise BrokerError(f"{symbol}: нет истории")
         df["time"] = pd.to_datetime(df["time"], unit="s")
         return df
 
@@ -141,24 +150,24 @@ class Broker:
     def _guard_mode(self) -> None:
         # Har orderdan oldin: hisob almashtirilgan bo'lishi mumkin
         if self.cfg.mode == "demo" and not self.is_demo():
-            raise BrokerError("demo rejim, lekin hisob REAL: order yuborilmadi")
+            raise BrokerError("режим ДЕМО, но открыт РЕАЛЬНЫЙ счёт: ордер не отправлен")
 
     def _send(self, req: dict, check: bool = True):
         self._guard_mode()
         if check:
             r = self._need(self.mt5.order_check(req), "order_check")
             if r.retcode != 0:
-                raise BrokerError(f"order_check rad etdi: {r.retcode} {r.comment}")
+                raise BrokerError(f"проверка ордера не пройдена: {r.retcode} {r.comment}")
         # Javob kelmasa qayta yuborilmaydi: order o'tgan bo'lishi mumkin
-        r = self._need(self.mt5.order_send(req), "order_send (natija noma'lum)")
+        r = self._need(self.mt5.order_send(req), "order_send (результат неизвестен)")
         if r.retcode not in (self.mt5.TRADE_RETCODE_DONE, self.mt5.TRADE_RETCODE_DONE_PARTIAL):
-            raise BrokerError(f"order rad etildi: {r.retcode} {r.comment}")
+            raise BrokerError(f"ордер отклонён: {r.retcode} {r.comment}")
         return r
 
     def open(self, t: Ticket, volume: float, comment: str) -> OpenPos:
         i = self.info(t.symbol)
         if abs(t.entry - t.stop) <= i.trade_stops_level * i.point:
-            raise BrokerError("stop brokerning minimal masofasidan yaqin")
+            raise BrokerError("стоп ближе минимального расстояния брокера")
         self._send({
             "action": self.mt5.TRADE_ACTION_DEAL, "symbol": t.symbol, "volume": float(volume),
             "type": self._type(t.side), "price": float(t.entry), "sl": float(t.stop),
@@ -167,10 +176,10 @@ class Broker:
             "type_time": self.mt5.ORDER_TIME_GTC, "type_filling": self._filling(t.symbol)})
         pos = next((p for p in self.positions() if p.symbol == t.symbol), None)
         if pos is None:
-            raise BrokerError("order o'tdi, lekin pozitsiya topilmadi: terminalni tekshiring")
+            raise BrokerError("ордер прошёл, но позиция не найдена: проверьте терминал")
         if not pos.sl:
             self.close(pos)
-            raise BrokerError("stop o'rnatilmadi, pozitsiya darhol yopildi")
+            raise BrokerError("стоп не установлен, позиция сразу закрыта")
         return pos
 
     def close(self, p: OpenPos) -> None:
@@ -212,7 +221,7 @@ class Broker:
             except BrokerError as e:
                 log.warning("%s", e)
         if not ts:
-            raise BrokerError("hech bir instrumentdan narx kelmadi")
+            raise BrokerError("нет цен ни по одному инструменту")
         return max(ts)
 
 

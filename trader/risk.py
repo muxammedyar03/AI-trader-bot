@@ -97,31 +97,31 @@ def check(cfg: RiskCfg, a: Account, t: Ticket) -> Verdict:
     nums = [a.equity, a.day_start_equity, a.peak_equity, t.entry, t.stop, t.target, t.rr, t.spread,
             t.loss_per_lot, t.margin_per_lot, t.vol_min, t.vol_step, t.vol_max]
     if not all(isinstance(n, (int, float)) and math.isfinite(n) for n in nums):
-        return no("ma'lumot to'liq emas")
+        return no("неполные данные")
     if a.halted:
-        return no(f"bot to'xtatilgan: {a.halted}")
+        return no(f"торговля остановлена: {a.halted}")
     if b := breached(cfg, a):
-        return no(f"limit urilgan: {b}")
+        return no(f"достигнут лимит: {b}")
     if a.trades_today >= cfg.max_trades_per_day:
-        return no("kunlik bitimlar soni tugagan")
+        return no("исчерпан дневной лимит сделок")
     if len(a.positions) >= cfg.max_open_positions:
-        return no("ochiq pozitsiyalar limiti")
+        return no("достигнут лимит открытых позиций")
     if any(p.symbol == t.symbol for p in a.positions):
-        return no("bu instrumentda pozitsiya bor")
+        return no("по этому инструменту уже есть позиция")
     u = _usd(t.side, t.currencies)
     if u and any(_usd(p.side, p.currencies) == u for p in a.positions):
-        return no("USD bo'yicha bir xil yo'nalishdagi pozitsiya bor")
+        return no("уже есть позиция в ту же сторону по USD")
 
     s = 1 if t.side == "buy" else -1
     dist = (t.entry - t.stop) * s
     if t.side not in ("buy", "sell") or dist <= 0 or (t.target - t.entry) * s <= 0:
-        return no("stop yoki maqsad noto'g'ri tomonda")
+        return no("стоп или цель с неверной стороны")
     if t.rr < cfg.min_rr - 1e-6:
-        return no(f"R/R past: {t.rr:.2f}")
+        return no(f"слабое соотношение прибыль/риск: {t.rr:.2f}")
     if t.spread < 0 or t.spread / dist * 100 > cfg.max_spread_to_stop_pct:
-        return no(f"spred stopga nisbatan katta: {t.spread / dist * 100:.0f}%")
+        return no(f"спред слишком велик относительно стопа: {t.spread / dist * 100:.0f}%")
     if min(t.loss_per_lot, t.margin_per_lot, t.vol_min, t.vol_step) <= 0:
-        return no("broker hajm ma'lumoti noto'g'ri")
+        return no("некорректные данные об объёме от брокера")
 
     cap = capital(cfg, a.equity)
     budget = cap * cfg.risk_per_trade_pct / 100
@@ -130,13 +130,13 @@ def check(cfg: RiskCfg, a: Account, t: Ticket) -> Verdict:
     room = daily_limit(cfg, a) - day_loss(a) - open_risk
     budget = min(budget, room)
     if budget <= 0:
-        return no("kunlik limitda joy qolmagan")
+        return no("дневной лимит риска уже занят")
 
     steps = math.floor(budget / t.loss_per_lot / t.vol_step + 1e-9)
     vol = min(steps * t.vol_step, t.vol_max)
     if vol < t.vol_min - 1e-12:
-        return no(f"minimal lot xavfi {t.vol_min * t.loss_per_lot:.2f} > ruxsat {budget:.2f}")
+        return no(f"риск минимального лота {t.vol_min * t.loss_per_lot:.2f} больше допустимого {budget:.2f}")
     if vol * t.margin_per_lot > cap * cfg.max_margin_pct / 100:
-        return no("marja juda katta")
+        return no("слишком большая маржа")
     vol = round(vol, 8)
     return Verdict(True, "ok", vol, vol * t.loss_per_lot)

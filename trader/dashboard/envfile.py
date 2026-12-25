@@ -38,7 +38,7 @@ def update(path: Path, values: dict[str, str | None]) -> list[str]:
     changes: dict[str, str] = {}
     for name, val in values.items():
         if name not in FIELDS:
-            raise EnvError(f"{name} ni ilova orqali o'zgartirib bo'lmaydi")
+            raise EnvError(f"{name} нельзя изменить в приложении")
         if val is None:
             changes[name] = ""
             continue
@@ -46,7 +46,7 @@ def update(path: Path, values: dict[str, str | None]) -> list[str]:
         if not val:
             continue
         if not FIELDS[name].fullmatch(val):
-            raise EnvError(f"{name} formati noto'g'ri")
+            raise EnvError(f"{name}: неверный формат")
         changes[name] = val
     if not changes:
         return []

@@ -1,41 +1,39 @@
-# demo = faqat demo hisobda order yuboradi. live = real pul (README, 6-bo'lim).
+# demo = ордера только на демо-счёте. live = реальные деньги (README, раздел «Реальный счёт»).
 mode: demo
 
 broker:
-  backend: native          # Windows: MT5 bilan to'g'ridan-to'g'ri (Linux: mt5linux)
+  backend: native          # Windows: напрямую. Linux: mt5linux (через мост)
   host: 127.0.0.1
   port: 18812
-  magic: 26122401          # bot faqat shu raqamli pozitsiyalarga tegadi
+  magic: 26122401          # бот трогает только позиции с этим номером
   deviation_points: 20
-  server_utc_offset: 2     # MT5 server vaqti, faqat backtest soatlari uchun
+  server_utc_offset: 2     # часовой пояс сервера, только для проверки на истории
 
-# Nomlar brokerda boshqacha bo'lishi mumkin; `doctor` tekshiradi.
+# У брокеров названия отличаются. В приложении: Инструменты → Подобрать автоматически.
 symbols:
   - {name: EURUSD, currencies: [EUR, USD]}
   - {name: GBPUSD, currencies: [GBP, USD]}
   - {name: USDJPY, currencies: [USD, JPY]}
-  # Broker nomlari boshqacha bo'lishi mumkin (masalan EURUSD.m). `doctor.bat` tekshiradi.
 
-# Tekshiruv vaqtlari, UTC (Qozog'iston vaqti = UTC+5)
-# Osiyo: 00:00-09:00 | London: 07:00-16:00 | New York: 13:00-22:00
+# Время проверок, UTC
 schedule_utc: [
-  "00:30",  # Osiyo boshlanishi
-  "03:00",  # Osiyo o'rtasi
-  "07:02",  # London ochilishi
-  "08:00",  # London
-  "10:00",  # London o'rtasi
-  "12:00",  # London / New York boshlanishi
-  "14:30",  # New York boshlanishi
-  "16:00",  # London tugashi
-  "17:00",  # New York o'rtasi
+  "00:30",
+  "03:00",
+  "07:02",
+  "08:00",
+  "10:00",
+  "12:00",
+  "14:30",
+  "16:00",
+  "17:00",
   "20:00"   # New York so'ngi
 ]
 
 risk:
-  capital_cap: 200         # hisobda ko'proq pul bo'lsa ham, hajm shu summadan hisoblanadi
+  capital_cap: 200         # объём считается от этой суммы, даже если на счёте больше
   risk_per_trade_pct: 1.0
   daily_loss_pct: 2.0
-  max_drawdown_pct: 10.0   # eng yuqori nuqtadan shuncha tushsa, bot butunlay to'xtaydi
+  max_drawdown_pct: 10.0   # при такой просадке от максимума бот останавливается
   max_trades_per_day: 3
   max_open_positions: 2
   min_rr: 2.0
@@ -51,7 +49,7 @@ strategies:
 news:
   enabled: true
   block_minutes: 60
-  # Kalendar olinmasa yangi bitim ochilmaydi
+  # Без календаря новые сделки не открываются
   url: https://nfs.faireconomy.media/ff_calendar_thisweek.json
 
 claude:

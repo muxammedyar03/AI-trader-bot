@@ -12,3 +12,7 @@ Foydalanuvchi yangi boshlovchi va o'zbekcha (lotin) yozadi. Unga o'zbekcha, qisq
 - Ko'prik faqat 127.0.0.1 da ishlaydi. Portni tashqariga ochmang.
 - Kod o'zgarsa `python -m pytest -q` to'liq o'tishi kerak. Testni o'tkazish uchun testni yumshatmang.
 - Backtest natijasini chiroyli qilish uchun parametr tanlamang. Natija yomon bo'lsa, shunday deb ayting.
+- Ilovadagi "Запустить" (`/api/launch`) ham botni ishga tushiradi: foydalanuvchi so'ramasa bosmang.
+- Ilova, Telegram va Claude matnlari rus tilida. Kod izohlari o'zbekcha.
+- Ilova `mode`, `live_gate` va `LIVE_CONFIRM_ACCOUNT` ni o'zgartira olmasligi kerak (`dashboard/settings.py`, `envfile.py`).
+- Ko'prik (mt5linux) orqali `mt5.shutdown()` chaqirmang: bot bilan umumiy ulanish uziladi (`dashboard/session.py`).

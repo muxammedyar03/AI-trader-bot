@@ -9,6 +9,9 @@ if len(sys.argv) > 1 and sys.argv[1] == "--bot":
     sys.argv = ["trader", *sys.argv[2:]]
     from trader.__main__ import run_cli
     run_cli()
+elif sys.argv[1:] == ["--smoke"]:
+    from trader.dashboard.app import smoke
+    smoke()
 else:
     from trader.dashboard.app import main
     main()

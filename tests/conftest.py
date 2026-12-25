@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from trader import config, engine  # noqa: E402
+from trader import config, engine, notify  # noqa: E402
 from trader.store import Store  # noqa: E402
 
 
@@ -38,6 +38,16 @@ class FakeMT5:
         return NS(login=777, trade_mode=0 if self.demo else 2, equity=self.equity, trade_allowed=True,
                   trade_expert=True, server="Fake", currency="USD")
     def terminal_info(self): return NS(connected=True, trade_allowed=True)
+    def symbols_get(self):
+        fx = [(n, n[:3], n[3:6], 0, "Forex") for n in ("EURUSD.m", "GBPUSD.m", "USDJPY.m", "AUDUSD.m", "USDCAD.m",
+                                                       "USDCHF.m", "NZDUSD.m", "EURJPY.m")]
+        rest = [("GOLD", "USD", "USD", 2, "Metals"), ("#AAPL", "USD", "USD", 2, "Stocks"), ("METALS_X", "USD", "USD", 2, "Other"),
+                ("SOLANA", "USD", "USD", 2, "Crypto"), ("#TSLA", "USD", "USD", 2, "Stocks")]
+        off = [NS(name="EURUSD", path="Forex", description="", currency_base="EUR", currency_profit="USD", trade_mode=0,
+                  trade_calc_mode=0)]
+        return tuple(NS(name=n, path=p, description=f"{n} {p}", currency_base=b, currency_profit=q, trade_mode=4,
+                        trade_calc_mode=c) for n, b, q, c, p in fx + rest) + tuple(off)
+    def shutdown(self): self.closed = True
     def symbol_info(self, s):
         return NS(visible=True, digits=5, point=1e-5, volume_min=0.01, volume_step=0.01, volume_max=100.0,
                   filling_mode=2, trade_stops_level=10, spread=10)
@@ -83,6 +93,8 @@ def store():
 @pytest.fixture(autouse=True)
 def isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "STOP_FILE", tmp_path / "STOP")
+    monkeypatch.setattr(engine, "QUIT_FILE", tmp_path / "quit")
     monkeypatch.setattr(engine, "forex_open", lambda: True)
-    for k in ("TELEGRAM_BOT_TOKEN", "LIVE_CONFIRM_ACCOUNT"):
+    monkeypatch.setattr(notify, "creds", lambda *a: (None, None))  # testlar hech qachon haqiqiy xabar yubormaydi
+    for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "LIVE_CONFIRM_ACCOUNT"):
         monkeypatch.delenv(k, raising=False)

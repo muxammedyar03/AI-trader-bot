@@ -31,21 +31,21 @@ def test_ok():
 
 
 @pytest.mark.parametrize("a,t,word", [
-    (acc(halted="daily"), tk(), "to'xtatilgan"),
+    (acc(halted="daily"), tk(), "остановлена"),
     (acc(equity=196.0), tk(), "daily"),
     (acc(equity=100.0, day_start_equity=100.0, peak_equity=125.0), tk(), "drawdown"),
-    (acc(trades_today=3), tk(), "bitimlar soni"),
-    (acc(positions=[pos(), pos(ticket=2, symbol="AUDUSD")]), tk(), "pozitsiyalar limiti"),
-    (acc(positions=[pos(symbol="EURUSD")]), tk(), "pozitsiya bor"),
+    (acc(trades_today=3), tk(), "лимит сделок"),
+    (acc(positions=[pos(), pos(ticket=2, symbol="AUDUSD")]), tk(), "лимит открытых"),
+    (acc(positions=[pos(symbol="EURUSD")]), tk(), "уже есть позиция"),
     (acc(positions=[pos(side="buy")]), tk(), "USD"),
-    (acc(positions=[pos(risk_money=math.inf)]), tk(), "joy qolmagan"),
-    (acc(), tk(stop=1.101), "tomonda"),
-    (acc(), tk(rr=1.5), "R/R"),
-    (acc(), tk(spread=0.0005), "spred"),
-    (acc(), tk(loss_per_lot=400.0), "minimal lot"),
-    (acc(), tk(loss_per_lot=float("nan")), "to'liq emas"),
-    (acc(), tk(margin_per_lot=20000.0), "marja"),
-    (acc(equity=197.5), tk(positions=None) if False else tk(loss_per_lot=190.0), "minimal lot"),
+    (acc(positions=[pos(risk_money=math.inf)]), tk(), "уже занят"),
+    (acc(), tk(stop=1.101), "стороны"),
+    (acc(), tk(rr=1.5), "прибыль/риск"),
+    (acc(), tk(spread=0.0005), "спред"),
+    (acc(), tk(loss_per_lot=400.0), "минимального лота"),
+    (acc(), tk(loss_per_lot=float("nan")), "неполные"),
+    (acc(), tk(margin_per_lot=20000.0), "маржа"),
+    (acc(equity=197.5), tk(positions=None) if False else tk(loss_per_lot=190.0), "минимального лота"),
 ])
 def test_rejects(a, t, word):
     v = check(CFG, a, t)

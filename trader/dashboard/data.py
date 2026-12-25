@@ -3,15 +3,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import subprocess
-import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .. import engine, lock
-from ..broker import Broker, bridge_reachable, connect
+from ..broker import bridge_reachable, connect
+from .session import Busy, NotReady, Session, terminal_running
 
 
 def open_ro(db: Path) -> sqlite3.Connection | None:
@@ -80,7 +79,7 @@ def periods(rows: list[dict], now: datetime) -> dict:
 def _label(d: datetime, unit: str) -> str:
     if unit == "week":
         y, w, _ = d.isocalendar()
-        return f"{y}-H{w:02d}"
+        return f"{y}, нед. {w:02d}"
     return d.strftime("%Y-%m" if unit == "month" else "%Y-%m-%d")
 
 
@@ -125,6 +124,21 @@ def stats(c: sqlite3.Connection | None, now: datetime) -> dict:
             "open": open_trades(rows), "recent": recent_closed(rows)}
 
 
+ACTIVITY = ("scan", "skip", "candidate", "review", "rejected", "order_error", "halt", "manage")
+
+
+def activity(c: sqlite3.Connection | None, n: int = 80) -> list[dict]:
+    """Bot nima qilgani: nega bitim ochildi yoki ochilmadi."""
+    if c is None:
+        return []
+    try:
+        rows = c.execute(f"SELECT ts, kind, symbol, data FROM log WHERE kind IN ({','.join('?' * len(ACTIVITY))}) "
+                         "ORDER BY rowid DESC LIMIT ?", (*ACTIVITY, n)).fetchall()
+    except sqlite3.Error:
+        return []
+    return [{"ts": r["ts"], "kind": r["kind"], "symbol": r["symbol"], **json.loads(r["data"])} for r in rows]
+
+
 def next_check(schedule: list[str], now: datetime) -> datetime | None:
     for add in (0, 1):
         for t in sorted(schedule):
@@ -146,42 +160,23 @@ def bot_state(home: Path, c: sqlite3.Connection | None) -> dict:
     }
 
 
-def terminal_running() -> bool:
-    """Windows'da terminal64.exe ochiqmi. Ochiq bo'lmasa tekshiruv MT5 ni o'zi ochib yubormasligi uchun."""
-    if sys.platform != "win32":
-        return True
+def probe_mt5(cfg, connect_fn=connect, running_fn=terminal_running, reach_fn=bridge_reachable,
+              session: Session | None = None) -> dict | None:
+    """MT5 holati. Order yubormaydi. None = MT5 band (masalan tarix yuklanmoqda), eski natija qoladi."""
+    ses = session or Session(connect_fn, running_fn, reach_fn)
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq terminal64.exe", "/NH"], capture_output=True,
-                             text=True, timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-    except Exception:  # noqa: BLE001
-        return True
-    return "terminal64.exe" in out.lower()
-
-
-def probe_mt5(cfg, connect_fn=connect, running_fn=terminal_running, reach_fn=bridge_reachable) -> dict:
-    """MT5 holati. Order yubormaydi, faqat hisob va terminal ma'lumotini o'qiydi."""
-    if cfg.broker.backend == "native" and not running_fn():
-        return {"state": "terminal_closed", "message": "MT5 terminal ochilmagan"}
-    if cfg.broker.backend != "native" and not reach_fn(cfg):  # mt5linux ulanishni 60 soniya urinadi
-        return {"state": "bridge_down", "message": "MT5 ko'prigi (mt5server) ishlamayapti"}
-    try:
-        mt5 = connect_fn(cfg)
+        with ses.use(cfg, wait=1) as b:
+            a = b.account()
+            reason = b.ready()
+            return {"state": "ok" if not reason else "not_ready", "message": reason, "demo": b.is_demo(),
+                    "login": int(a.login), "server": str(a.server), "equity": float(a.equity),
+                    "currency": str(a.currency)}
+    except Busy:
+        return None
+    except NotReady as e:
+        return {"state": e.state, "message": str(e)}
     except Exception as e:  # noqa: BLE001
-        return {"state": "error", "message": f"Ulanib bo'lmadi: {str(e)[:160]}"}
-    try:
-        b = Broker(cfg, mt5)
-        a = b.account()
-        reason = b.ready()
-        return {"state": "ok" if not reason else "not_ready", "message": reason, "demo": b.is_demo(),
-                "login": int(a.login), "server": str(a.server), "equity": float(a.equity),
-                "currency": str(a.currency)}
-    except Exception as e:  # noqa: BLE001
-        return {"state": "error", "message": f"MT5 javob bermadi: {str(e)[:160]}"}
-    finally:
-        try:
-            mt5.shutdown()
-        except Exception:  # noqa: BLE001
-            pass
+        return {"state": "error", "message": f"MetaTrader 5 не отвечает: {str(e)[:160]}"}
 
 
 class Mt5Probe:
@@ -190,7 +185,7 @@ class Mt5Probe:
     def __init__(self, ttl: float = 30, probe=probe_mt5):
         self.ttl, self._probe = ttl, probe
         self._mu = threading.Lock()
-        self._res: dict = {"state": "unknown", "message": "Tekshirilmoqda..."}
+        self._res: dict = {"state": "unknown", "message": "Проверяю..."}
         self._at, self._busy = 0.0, False
 
     def get(self, cfg, force: bool = False) -> dict:
@@ -203,4 +198,4 @@ class Mt5Probe:
     def _run(self, cfg) -> None:
         res = self._probe(cfg)
         with self._mu:
-            self._res, self._at, self._busy = res, time.time(), False
+            self._res, self._at, self._busy = res or self._res, time.time(), False

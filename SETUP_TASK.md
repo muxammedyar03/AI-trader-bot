@@ -7,7 +7,7 @@ parolni foydalanuvchi terminalda o'zi kiritadi. Wine yoki tizimni foydalanuvchi 
 1. **Holat.** `lsb_release -d`, `python3 --version` (3.10+), `wine --version`, bo'sh joy (kamida 5 GB).
    `~/.wine` va `~/.mt5` ichida `terminal64.exe` bor-yo'qligini qidiring. Topilsa o'sha prefiksni ishlating.
    Boshqa dasturlar turgan `~/.wine` ga MT5 o'rnatmang: yangi prefiks `~/.mt5` bo'ladi.
-2. **Python.** `.venv` yarating, `pip install -r requirements.txt`, keyin `python -m pytest -q`. 38 ta test o'tishi kerak.
+2. **Python.** `.venv` yarating, `pip install -r requirements.txt`, keyin `python -m pytest -q`. Hamma test o'tishi kerak.
 3. **.env.** Fayl yo'q bo'lsa `.env.example` dan nusxa oling, `chmod 600 .env`. Kalitni foydalanuvchi keyin o'zi yozadi.
 4. **MT5.** Yo'q bo'lsa `WINEPREFIX=~/.mt5` da o'rnating. O'rnatuvchini faqat broker saytidan (FXPro, Amana) yoki
    MetaQuotes'ning rasmiy https://www.metatrader5.com saytidagi havoladan oling.

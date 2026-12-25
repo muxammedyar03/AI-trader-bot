@@ -15,7 +15,11 @@ OutputBaseFilename=AITrader-Setup-{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible
+SetupIconFile=icon.ico
 UninstallDisplayIcon={app}\AITrader.exe
+
+[Languages]
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Files]
 Source: "..\dist\AITrader\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -25,4 +29,4 @@ Name: "{group}\AI Trader"; Filename: "{app}\AITrader.exe"
 Name: "{autodesktop}\AI Trader"; Filename: "{app}\AITrader.exe"
 
 [Run]
-Filename: "{app}\AITrader.exe"; Description: "AI Trader ni ochish"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\AITrader.exe"; Description: "Открыть AI Trader"; Flags: nowait postinstall skipifsilent
